@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { reduzirImagem } from '@/lib/imagem';
 import ModalPagamento from '@/components/ModalPagamento';
+import Financeiro from '@/components/Financeiro';
 
 function formatarMoeda(v) {
   return (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -370,6 +371,7 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
             ['estoque', 'Estoque', 'box'],
             ['whatsapp', 'WhatsApp', 'chat'],
             ['qrcodes', 'QR Codes', 'qr'],
+            ['financeiro', 'Financeiro', 'wallet'],
             ['config', 'Configurações', 'sliders'],
           ].map(([id, rotulo, icone]) => (
             <button key={id} className={'nav' + (aba === id ? ' on' : '')} onClick={() => setAba(id)} type="button">
@@ -405,6 +407,7 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
         {aba === 'estoque' && <AbaEstoque gatilhoAtualizacao={gatilhoAtualizacao} />}
         {aba === 'whatsapp' && <AbaWhatsapp />}
         {aba === 'qrcodes' && <AbaQrCodes />}
+        {aba === 'financeiro' && <Financeiro embutido />}
         {aba === 'config' && <AbaConfig config={config} onConfigAtualizado={onConfigAtualizado} />}
         </div>
       </main>
