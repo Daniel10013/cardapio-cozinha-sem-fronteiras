@@ -4,7 +4,7 @@
 // Aparece em /financeiro e como aba do painel (embutido): no painel, pede a senha toda vez que a aba é aberta.
 import { useCallback, useEffect, useState } from 'react';
 import ModalPagamento from '@/components/ModalPagamento';
-import { FORMAS, textoPagamento } from '@/lib/formas';
+import { FORMAS, ORIGENS, textoPagamento, lerValor } from '@/lib/formas';
 
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const nomeMes = (m) => {
@@ -135,6 +135,84 @@ function Barra({ nome, valor, maior, direita }) {
   );
 }
 
+function Lancamentos({ lancamentos, onMudou }) {
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const [campos, setCampos] = useState({ data: hoje, origem: 'ifood', valor: '', obs: '' });
+  const [salvando, setSalvando] = useState(false);
+  const mudar = (campo) => (e) => setCampos((c) => ({ ...c, [campo]: e.target.value }));
+  const nomeOrigem = Object.fromEntries(ORIGENS);
+
+  async function lancar(e) {
+    e.preventDefault();
+    const valor = lerValor(campos.valor);
+    if (!valor) return alert('Digite o valor. Exemplo: 150,00');
+    setSalvando(true);
+    try {
+      await api('/lancamentos', { ...campos, valor });
+      setCampos((c) => ({ ...c, valor: '', obs: '' }));
+      onMudou(campos.data.slice(0, 7));
+    } catch (err) {
+      alert(err.message);
+    }
+    setSalvando(false);
+  }
+
+  async function excluir(l) {
+    if (!confirm(`Excluir o lançamento de ${nomeOrigem[l.origem]} de ${moeda(l.valor)}?`)) return;
+    try {
+      await api('/lancamentos', { excluir: l.id });
+      onMudou();
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-h">
+        <h3>iFood, 99Food e encomendas do site (lançar à mão)</h3>
+      </div>
+      <form className="linha" onSubmit={lancar} style={{ marginBottom: 12 }}>
+        <input className="in" type="date" aria-label="Data" required value={campos.data} onChange={mudar('data')} />
+        <select className="select" aria-label="De onde veio" value={campos.origem} onChange={mudar('origem')}>
+          {ORIGENS.map(([id, nome]) => (
+            <option key={id} value={id}>
+              {nome}
+            </option>
+          ))}
+        </select>
+        <input className="in" style={{ width: 120 }} inputMode="decimal" aria-label="Valor" placeholder="Valor" required value={campos.valor} onChange={mudar('valor')} />
+        <input className="in" style={{ flex: '1 1 160px' }} aria-label="Observação" placeholder="Observação (opcional)" maxLength={120} value={campos.obs} onChange={mudar('obs')} />
+        <button className="btn md" type="submit" disabled={salvando}>
+          {salvando ? 'Salvando...' : 'Lançar'}
+        </button>
+      </form>
+      {lancamentos.length === 0 ? (
+        <p className="muted">Nada lançado neste mês.</p>
+      ) : (
+        <p className="muted money">
+          {ORIGENS.map(([id, nome]) => `${nome} ${moeda(lancamentos.reduce((s, l) => s + (l.origem === id ? l.valor : 0), 0))}`).join(' · ')}
+        </p>
+      )}
+      {lancamentos.map((l) => (
+        <div key={l.id} className="linha" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
+          <span className="muted money" style={{ width: 92 }}>
+            {nomeDia(l.data)}
+          </span>
+          <span style={{ flex: '1 1 140px', fontWeight: 600 }}>
+            {nomeOrigem[l.origem]}
+            {l.obs && <small className="muted" style={{ display: 'block', fontWeight: 400 }}>{l.obs}</small>}
+          </span>
+          <b className="money">{moeda(l.valor)}</b>
+          <button className="btn sm line" type="button" onClick={() => excluir(l)}>
+            Excluir
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function Painel({ embutido, onSair }) {
   const Caixa = embutido ? 'div' : 'main';
   const [mes, setMes] = useState('');
@@ -202,19 +280,51 @@ function Painel({ embutido, onSair }) {
       {erro && <p style={{ color: 'var(--danger)' }}>{erro}</p>}
 
       <div className="kpis">
-        <Cartao rotulo="Recebido no mês" valor={moeda(dados.recebido)} detalhe="contas fechadas, com os 10%" />
+        <Cartao rotulo="Recebido no mês" valor={moeda(dados.recebido)} detalhe={dados.recebidoFora > 0 ? `contas ${moeda(dados.recebidoContas)} + lançados ${moeda(dados.recebidoFora)}` : 'contas fechadas, com os 10%'} />
         <Cartao rotulo="Taxa de serviço (10%)" valor={moeda(dados.taxa)} />
         <Cartao
           rotulo="Contas fechadas"
           valor={dados.totalContas}
-          detalhe={'média de ' + moeda(dados.totalContas ? dados.recebido / dados.totalContas : 0) + ' por conta'}
+          detalhe={'média de ' + moeda(dados.totalContas ? dados.recebidoContas / dados.totalContas : 0) + ' por conta'}
         />
         <Cartao rotulo="Vendas em pedidos" valor={moeda(dados.vendas)} detalhe={dados.totalPedidos + ' pedidos, sem os 10%'} />
       </div>
 
       <section className="panel">
         <div className="panel-h">
-          <h3>Formas de pagamento</h3>
+          <h3>Bancos (onde o dinheiro entrou)</h3>
+        </div>
+        {dados.bancos.map((b) => (
+          <Barra
+            key={b.nome}
+            nome={
+              <>
+                {b.nome}
+                <small className="muted" style={{ display: 'block', fontWeight: 400 }}>
+                  {b.detalhe}
+                </small>
+              </>
+            }
+            valor={b.valor}
+            maior={Math.max(0, ...dados.bancos.map((x) => x.valor))}
+            direita={<b>{moeda(b.valor)}</b>}
+          />
+        ))}
+        {dados.semForma > 0 && (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            {moeda(dados.semForma)} sem forma de pagamento marcada. Marque em &quot;Contas fechadas do mês&quot;, no fim da página.
+          </p>
+        )}
+      </section>
+
+      <Lancamentos
+        lancamentos={dados.lancamentos}
+        onMudou={(novoMes) => (novoMes && novoMes !== dados.mes ? setMes(novoMes) : carregar())}
+      />
+
+      <section className="panel">
+        <div className="panel-h">
+          <h3>Formas de pagamento (no restaurante)</h3>
         </div>
         {formas.map(([nome, valor]) => (
           <Barra key={nome} nome={nome} valor={valor} maior={maiorForma} direita={moeda(valor)} />
@@ -238,6 +348,9 @@ function Painel({ embutido, onSair }) {
                 <small className="muted" style={{ display: 'block' }}>
                   {d.contas} conta{d.contas === 1 ? '' : 's'} · pedidos {moeda(d.vendas)}
                 </small>
+                {d.bancos.length > 0 && (
+                  <small style={{ display: 'block' }}>{d.bancos.map((b) => `${b.nome} ${moeda(b.valor)}`).join(' · ')}</small>
+                )}
               </>
             }
           />

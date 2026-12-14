@@ -2,17 +2,9 @@
 
 // Janela "Como o cliente pagou?" (usada no painel da equipe e no financeiro)
 import { useState } from 'react';
-import { FORMAS } from '@/lib/formas';
+import { FORMAS, lerValor } from '@/lib/formas';
 
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
-// aceita "10", "10,50" ou "10.50"
-function lerValor(texto) {
-  let t = String(texto || '').trim();
-  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
-  const n = Number(t);
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
-}
 
 export default function ModalPagamento({ titulo, total, onConfirmar, onFechar }) {
   const [dividir, setDividir] = useState(false);
