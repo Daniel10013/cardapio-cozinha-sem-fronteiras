@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { reduzirImagem } from '@/lib/imagem';
+import ModalPagamento from '@/components/ModalPagamento';
 
 function formatarMoeda(v) {
   return (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -347,8 +348,11 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
     }
   }
 
-  async function concluirFechamento(id) {
-    await api(`/fechamentos/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'concluido' }) });
+  // Antes de concluir, pergunta como o cliente pagou (vai para o financeiro)
+  const [pagando, setPagando] = useState(null);
+  async function concluirFechamento(id, pagamento) {
+    await api(`/fechamentos/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'concluido', pagamento }) });
+    setPagando(null);
     carregarFechamentos();
   }
 
@@ -362,7 +366,6 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
         <nav className="side-nav" aria-label="Seções do painel">
           {[
             ['pedidos', 'Pedidos', 'receipt'],
-            ['relatorio', 'Relatório', 'chart'],
             ['cardapio', 'Cardápio', 'book'],
             ['estoque', 'Estoque', 'box'],
             ['whatsapp', 'WhatsApp', 'chat'],
@@ -392,13 +395,12 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
           <AbaPedidos
             fechamentosPendentes={fechamentosPendentes}
             onImprimirConta={imprimirConta}
-            onConcluirFechamento={concluirFechamento}
+            onConcluirFechamento={setPagando}
             onFecharConta={fecharContaManual}
             onImprimirCozinha={imprimirCozinha}
             gatilhoAtualizacao={gatilhoAtualizacao}
           />
         )}
-        {aba === 'relatorio' && <AbaRelatorio gatilhoAtualizacao={gatilhoAtualizacao} />}
         {aba === 'cardapio' && <AbaCardapio />}
         {aba === 'estoque' && <AbaEstoque gatilhoAtualizacao={gatilhoAtualizacao} />}
         {aba === 'whatsapp' && <AbaWhatsapp />}
@@ -406,6 +408,15 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
         {aba === 'config' && <AbaConfig config={config} onConfigAtualizado={onConfigAtualizado} />}
         </div>
       </main>
+
+      {pagando && (
+        <ModalPagamento
+          titulo={'Conta: ' + pagando.mesa}
+          total={Number(pagando.total)}
+          onFechar={() => setPagando(null)}
+          onConfirmar={(pagamento) => concluirFechamento(pagando.id, pagamento)}
+        />
+      )}
 
       {reciboHtml && reciboHtml.cozinha && createPortal(
         <div id="recibo-impressao" className="recibo-cozinha">
@@ -734,28 +745,9 @@ function AbaPedidos({
   const [meses, setMeses] = useState([]);
   const [mes, setMes] = useState('');
   const [pedidos, setPedidos] = useState([]);
-  const [resumo, setResumo] = useState({ totalPedidos: 0, faturamento: 0 });
+  const [resumo, setResumo] = useState({ totalPedidos: 0 });
   const [expandidoId, setExpandidoId] = useState(null);
   const [adicionandoMesa, setAdicionandoMesa] = useState(null);
-
-  // Valores de vendas (faturamento do mês e total de cada dia) ficam tampados por padrão;
-  // o botão mostra/esconde e a escolha fica lembrada neste computador.
-  const [mostrarVendas, setMostrarVendas] = useState(false);
-  useEffect(() => {
-    try {
-      setMostrarVendas(localStorage.getItem('csf_mostrar_vendas') === '1');
-    } catch {}
-  }, []);
-  function alternarVendas() {
-    setMostrarVendas((atual) => {
-      const novo = !atual;
-      try {
-        localStorage.setItem('csf_mostrar_vendas', novo ? '1' : '0');
-      } catch {}
-      return novo;
-    });
-  }
-  const tampado = 'R$ ••••••';
 
   const carregarPedidos = useCallback((mesAtual) => {
     if (!mesAtual) return;
@@ -864,10 +856,6 @@ function AbaPedidos({
             </option>
           ))}
         </select>
-        <button className="btn sm line" type="button" onClick={alternarVendas}>
-          <I n={mostrarVendas ? 'eye-off' : 'eye'} />
-          {mostrarVendas ? 'Tampar valor das vendas' : 'Mostrar valor das vendas'}
-        </button>
       </div>
 
       {fechamentosPendentes.length > 0 && (
@@ -897,7 +885,7 @@ function AbaPedidos({
                   <I n="printer" s={18} />
                   Imprimir conta
                 </button>
-                <button className="btn sm gold" onClick={() => onConcluirFechamento(f.id)} type="button">
+                <button className="btn sm gold" onClick={() => onConcluirFechamento(f)} type="button">
                   <I n="check" s={18} />
                   Concluído
                 </button>
@@ -908,10 +896,6 @@ function AbaPedidos({
       )}
 
       <div className="kpis stagger">
-        <div className="kpi">
-          <div className="k"><I n="wallet" s={16} />Faturamento do mês</div>
-          <div className="v money">{mostrarVendas ? formatarMoeda(resumo.faturamento) : tampado}</div>
-        </div>
         <div className="kpi">
           <div className="k"><I n="receipt" s={16} />Pedidos no mês</div>
           <div className="v">{resumo.totalPedidos}</div>
@@ -934,10 +918,6 @@ function AbaPedidos({
               const novoDia = idxGrupo === 0 || comandas[idxGrupo - 1].dia !== g.dia;
               const hojeBR = diaBR(new Date().toISOString());
               const doDia = comandas.filter((x) => x.dia === g.dia);
-              const totalDoDia = doDia.reduce(
-                (soma, c) => soma + c.pedidos.filter((x) => x.status !== 'cancelado').reduce((s, x) => s + Number(x.total), 0),
-                0,
-              );
               const comandasDoDia = doDia.filter((c) => c.pedidos.some((x) => x.status !== 'cancelado')).length;
               const aberto = expandidoId === g.chave;
               const piscando = !fechadoGrupo && g.pedidos.some((x) => x.status === 'recebido');
@@ -954,7 +934,7 @@ function AbaPedidos({
                         {formatarDiaLabel(g.dia)}
                       </h4>
                       <span className="muted money" style={{ fontSize: 13.5 }}>
-                        {comandasDoDia} {comandasDoDia === 1 ? 'comanda' : 'comandas'}, {mostrarVendas ? formatarMoeda(totalDoDia) : tampado}
+                        {comandasDoDia} {comandasDoDia === 1 ? 'comanda' : 'comandas'}
                       </span>
                     </div>
                   )}
@@ -1149,132 +1129,6 @@ function formatarDiaLabel(diaIso) {
 // Dia (YYYY-MM-DD) no horário de Brasília — igual ao usado no servidor (lib/datas.js).
 function diaBR(iso) {
   return new Date(new Date(iso).getTime() - 3 * 3600000).toISOString().slice(0, 10);
-}
-
-function AbaRelatorio({ gatilhoAtualizacao }) {
-  const [meses, setMeses] = useState([]);
-  const [mes, setMes] = useState('');
-  const [resumo, setResumo] = useState({ totalPedidos: 0, faturamento: 0, porDia: [] });
-  const [pedidosDoMes, setPedidosDoMes] = useState([]);
-  const [diaAberto, setDiaAberto] = useState(null);
-
-  useEffect(() => {
-    api('/pedidos/meses-disponiveis').then((disponiveis) => {
-      const mesAtual = diaBR(new Date().toISOString()).slice(0, 7);
-      const lista = disponiveis.includes(mesAtual) ? disponiveis : [mesAtual, ...disponiveis];
-      setMeses(lista);
-      setMes(mesAtual);
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!mes) return;
-    api('/resumo?mes=' + mes).then(setResumo);
-    api('/pedidos?mes=' + mes).then(setPedidosDoMes);
-  }, [mes, gatilhoAtualizacao]);
-
-  useEffect(() => {
-    setDiaAberto(null);
-  }, [mes]);
-
-  const ticketMedio = resumo.totalPedidos > 0 ? resumo.faturamento / resumo.totalPedidos : 0;
-  const maiorFaturamento = Math.max(0, ...resumo.porDia.map((d) => d.faturamento));
-
-  return (
-    <>
-      <div className="topbar">
-        <h1>Relatório</h1>
-        <select className="select" value={mes} onChange={(e) => setMes(e.target.value)} aria-label="Mês">
-          {meses.map((m) => (
-            <option key={m} value={m}>
-              {formatarMesLabel(m)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="kpis stagger">
-        <div className="kpi">
-          <div className="k"><I n="wallet" s={16} />Faturamento do mês</div>
-          <div className="v money">{formatarMoeda(resumo.faturamento)}</div>
-        </div>
-        <div className="kpi">
-          <div className="k"><I n="receipt" s={16} />Pedidos no mês</div>
-          <div className="v">{resumo.totalPedidos}</div>
-        </div>
-        <div className="kpi">
-          <div className="k"><I n="trend" s={16} />Ticket médio</div>
-          <div className="v money">{formatarMoeda(ticketMedio)}</div>
-        </div>
-      </div>
-
-      <section className="panel rise">
-        <div className="panel-h"><h3>Vendas por dia</h3></div>
-        {resumo.porDia.length === 0 && <p className="muted">Nenhuma venda neste mês.</p>}
-        {resumo.porDia
-          .slice()
-          .reverse()
-          .map((d) => {
-            const largura = maiorFaturamento > 0 ? Math.round((d.faturamento / maiorFaturamento) * 100) : 0;
-            const aberto = diaAberto === d.dia;
-            const pedidosDoDia = pedidosDoMes
-              .filter((p) => p.status !== 'cancelado' && diaBR(p.criado_em) === d.dia)
-              .sort((a, b) => a.criado_em.localeCompare(b.criado_em));
-            return (
-              <Fragment key={d.dia}>
-                <button className="dayrow" type="button" aria-expanded={aberto} onClick={() => setDiaAberto(aberto ? null : d.dia)}>
-                  <span className={'chev' + (aberto ? ' up' : '')}><I n="chev-d" /></span>
-                  <b>{formatarDiaLabel(d.dia)}</b>
-                  <div className="bar-bg">
-                    <div className="bar" style={{ width: largura + '%' }} />
-                  </div>
-                  <span className="dia-valor" style={{ textAlign: 'right' }}>
-                    <b className="money">{formatarMoeda(d.faturamento)}</b>
-                    <span className="muted" style={{ fontSize: 13.5 }}>
-                      {' '}
-                      em {d.pedidos} pedido{d.pedidos === 1 ? '' : 's'}
-                    </span>
-                  </span>
-                </button>
-                {aberto && (
-                  <div style={{ background: 'var(--surface-2)', borderRadius: 14, padding: '6px 18px', margin: '8px 0 10px', animation: 'expand .4s var(--out)' }}>
-                    {pedidosDoDia.length === 0 && <p className="muted" style={{ padding: '10px 0' }}>Carregando pedidos...</p>}
-                    {pedidosDoDia.map((p) => (
-                      <div key={p.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
-                        <div className="row">
-                          <span>
-                            <b className="money">
-                              {new Date(p.criado_em).toLocaleTimeString('pt-BR', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </b>
-                            <span style={{ marginLeft: 10 }}>{p.mesa || 'sem mesa'}</span>
-                          </span>
-                          <span>
-                            <b className="money">{formatarMoeda(p.total)}</b>
-                            <span className="muted" style={{ fontSize: 12.5, marginLeft: 6 }}>({STATUS_ADM[p.status]?.[0] || p.status})</span>
-                          </span>
-                        </div>
-                        <p className="muted" style={{ fontSize: 13.5, marginTop: 2 }}>
-                          {p.itens
-                            .map(
-                              (i) =>
-                                `${i.quantidade}x ${i.nome_prato}${i.opcoes ? ` (${i.opcoes})` : ''}${i.observacao ? ` [obs: ${i.observacao}]` : ''}`,
-                            )
-                            .join(', ')}
-                        </p>
-                        {p.observacao && <p style={{ fontSize: 13.5, color: 'var(--warn)' }}>Obs: {p.observacao}</p>}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Fragment>
-            );
-          })}
-      </section>
-    </>
-  );
 }
 
 const ESTOQUE_BAIXO = 10;

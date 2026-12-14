@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { enfileirarAgradecimento, acordarWorker } from '@/lib/whatsapp';
 import { emitir } from '@/lib/eventos';
 import { normalizarMesa } from '@/lib/contas';
+import { validarPagamento, salvarPagamento } from '@/lib/pagamentos';
 
 export async function PATCH(request, { params }) {
   const naoAutenticado = await requireAuth();
@@ -18,6 +19,19 @@ export async function PATCH(request, { params }) {
   // "Concluído" libera a mesa/comanda para o próximo cliente.
   const db = supabaseAdmin();
   const { data: anterior } = await db.from('csf_fechamentos').select('status').eq('id', id).maybeSingle();
+
+  // Forma de pagamento informada ao concluir (conferida antes de fechar a conta)
+  if (status === 'concluido' && body.pagamento) {
+    const { data: conta } = await db.from('csf_fechamentos').select('total').eq('id', id).maybeSingle();
+    if (!conta) return Response.json({ erro: 'Conta não encontrada.' }, { status: 404 });
+    const conferido = validarPagamento(body.pagamento, conta.total);
+    if (conferido.erro) return Response.json({ erro: conferido.erro }, { status: 400 });
+    try {
+      await salvarPagamento(Number(id), conferido.pagamento);
+    } catch (err) {
+      return Response.json({ erro: err.message }, { status: 500 });
+    }
+  }
 
   const concluidoEm = status === 'concluido' ? new Date().toISOString() : null;
   const { data: fechamento, error } = await db
