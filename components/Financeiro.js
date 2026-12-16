@@ -213,6 +213,69 @@ function Lancamentos({ lancamentos, onMudou }) {
   );
 }
 
+// Onde os pedidos e o financeiro não batem
+function Conferencia({ vendas, taxa, recebido, conferencia }) {
+  const { semConta, diferentes } = conferencia;
+  const somaSemConta = semConta.reduce((s, p) => s + p.valor, 0);
+  const linha = { padding: '10px 0', borderBottom: '1px solid var(--line)' };
+
+  return (
+    <section className="panel">
+      <div className="panel-h">
+        <h3>Conferência com os pedidos</h3>
+      </div>
+      <p style={{ marginTop: 0 }}>
+        Na tela de pedidos os valores são <b>sem os 10%</b>. Aqui o recebido é o que o cliente pagou, <b>com os 10%</b>.
+      </p>
+      <p className="money">
+        Pedidos do mês {moeda(vendas)} · taxa de 10% cobrada {moeda(taxa)} · recebido nas contas {moeda(recebido)}
+      </p>
+
+      {semConta.length === 0 && diferentes.length === 0 && <p className="muted">Todos os pedidos do mês batem com as contas.</p>}
+
+      {semConta.length > 0 && (
+        <>
+          <h4 style={{ margin: '14px 0 0' }}>
+            Pedidos sem conta concluída: {semConta.length} ({moeda(somaSemConta)})
+          </h4>
+          {semConta.map((p) => (
+            <div key={p.quando + p.mesa} className="linha" style={linha}>
+              <span className="muted money" style={{ width: 92 }}>
+                {quandoBR(p.quando)}
+              </span>
+              <span style={{ flex: '1 1 120px', fontWeight: 600 }}>{p.mesa || 'Sem mesa'}</span>
+              <span className={'tag ' + (p.aberta ? 'neutral' : 'warn')}>{p.aberta ? 'mesa ainda aberta' : 'não foi cobrado no sistema'}</span>
+              <b className="money">{moeda(p.valor)}</b>
+            </div>
+          ))}
+        </>
+      )}
+
+      {diferentes.length > 0 && (
+        <>
+          <h4 style={{ margin: '14px 0 0' }}>Contas cobradas com valor diferente dos pedidos: {diferentes.length}</h4>
+          {diferentes.map((c) => (
+            <div key={c.id} className="linha" style={linha}>
+              <span className="muted money" style={{ width: 92 }}>
+                {quandoBR(c.quando)}
+              </span>
+              <span style={{ flex: '1 1 120px', fontWeight: 600 }}>{c.mesa}</span>
+              <span className="money">
+                pedidos {moeda(c.pedidos)} · cobrado {moeda(c.cobrado)}
+              </span>
+              <b className="money">
+                {c.pedidos > c.cobrado ? 'faltou ' : 'sobrou '}
+                {moeda(Math.abs(c.pedidos - c.cobrado))}
+              </b>
+            </div>
+          ))}
+          <p className="muted">Valores sem os 10%.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Painel({ embutido, onSair }) {
   const Caixa = embutido ? 'div' : 'main';
   const [mes, setMes] = useState('');
@@ -290,6 +353,8 @@ function Painel({ embutido, onSair }) {
         <Cartao rotulo="Vendas em pedidos" valor={moeda(dados.vendas)} detalhe={dados.totalPedidos + ' pedidos, sem os 10%'} />
       </div>
 
+      <Conferencia vendas={dados.vendas} taxa={dados.taxa} recebido={dados.recebidoContas} conferencia={dados.conferencia} />
+
       <section className="panel">
         <div className="panel-h">
           <h3>Bancos (onde o dinheiro entrou)</h3>
@@ -346,7 +411,7 @@ function Painel({ embutido, onSair }) {
               <>
                 <b>{moeda(d.recebido)}</b>
                 <small className="muted" style={{ display: 'block' }}>
-                  {d.contas} conta{d.contas === 1 ? '' : 's'} · pedidos {moeda(d.vendas)}
+                  {d.contas} conta{d.contas === 1 ? '' : 's'} · pedidos {moeda(d.vendas)} sem 10%
                 </small>
                 {d.bancos.length > 0 && (
                   <small style={{ display: 'block' }}>{d.bancos.map((b) => `${b.nome} ${moeda(b.valor)}`).join(' · ')}</small>
