@@ -217,6 +217,7 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
           }
           ultimoIdPedido.current = ultimoId;
           setGatilhoAtualizacao((n) => n + 1);
+          carregarFechamentos(); // o pedido novo pode ter mudado o total de uma conta já pedida
         }
       } catch (e) {
         /* tenta de novo no próximo ciclo */
@@ -780,7 +781,7 @@ function AbaPedidos({
   function contaFechada(p) {
     const criado = new Date(p.criado_em).getTime();
     return concluidos.some((f) => {
-      const t = new Date(f.criado_em).getTime();
+      const t = new Date(f.concluido_em || f.criado_em).getTime();
       return f.mesa === p.mesa && t >= criado && t - criado < 18 * 3600000;
     });
   }
@@ -790,10 +791,11 @@ function AbaPedidos({
     const criado = new Date(p.criado_em).getTime();
     const achados = concluidos
       .filter((f) => {
-        const t = new Date(f.criado_em).getTime();
+        // vale a hora em que a conta foi concluída: o que entrou depois de pedir a conta é da mesma comanda
+        const t = new Date(f.concluido_em || f.criado_em).getTime();
         return f.mesa === p.mesa && t >= criado && t - criado < 18 * 3600000;
       })
-      .sort((a, b) => new Date(a.criado_em) - new Date(b.criado_em));
+      .sort((a, b) => new Date(a.concluido_em || a.criado_em) - new Date(b.concluido_em || b.criado_em));
     return achados.length ? achados[0].id : null;
   }
 

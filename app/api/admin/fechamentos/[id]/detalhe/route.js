@@ -1,6 +1,6 @@
 import { requireAuth } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
-import { calcularTaxaServico, pedidosDaComanda } from '@/lib/contas';
+import { calcularTaxaServico, pedidosDaComanda, atualizarFechamentoPendente, JANELA_HORAS } from '@/lib/contas';
 import { porcoesDosPratos } from '@/lib/opcoes';
 
 export async function GET(request, { params }) {
@@ -10,15 +10,20 @@ export async function GET(request, { params }) {
   const { id } = await params;
   const db = supabaseAdmin();
 
-  const { data: fechamento, error: erroFechamento } = await db
-    .from('csf_fechamentos')
-    .select('*')
-    .eq('id', id)
-    .maybeSingle();
+  const buscar = () => db.from('csf_fechamentos').select('*').eq('id', id).maybeSingle();
+  let { data: fechamento, error: erroFechamento } = await buscar();
   if (erroFechamento) return Response.json({ erro: erroFechamento.message }, { status: 500 });
   if (!fechamento) return Response.json({ erro: 'Fechamento não encontrado.' }, { status: 404 });
 
-  const pedidos = await pedidosDaComanda(fechamento.mesa, fechamento.criado_em);
+  // Conta ainda aberta: inclui o que entrou depois de o cliente pedir a conta, e confere o total antes de imprimir.
+  const aberta = fechamento.status === 'pendente' && Date.now() - new Date(fechamento.criado_em).getTime() < JANELA_HORAS * 3600000;
+  if (aberta) {
+    await atualizarFechamentoPendente(fechamento.mesa);
+    ({ data: fechamento } = await buscar());
+    if (!fechamento) return Response.json({ erro: 'Fechamento não encontrado.' }, { status: 404 });
+  }
+  const ate = aberta ? new Date() : fechamento.concluido_em || fechamento.criado_em;
+  const pedidos = await pedidosDaComanda(fechamento.mesa, ate);
 
   const idsPedidos = pedidos.map((p) => p.id);
   const { data: itens, error: erroItens } = await db
