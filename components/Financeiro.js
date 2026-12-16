@@ -493,6 +493,7 @@ function Painel({ embutido, onSair }) {
               {quandoBR(c.quando)}
             </span>
             <span style={{ flex: '1 1 120px', fontWeight: 600 }}>{c.mesa}</span>
+            {c.semServico && <span className="tag warn">não pagou os 10%</span>}
             <b className="money">{moeda(c.total)}</b>
             <button className="btn sm line" type="button" onClick={() => setEditando(c)}>
               {c.pagamento ? textoPagamento(c.pagamento) : 'Marcar pagamento'}

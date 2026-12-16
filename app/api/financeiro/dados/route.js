@@ -132,7 +132,7 @@ export async function GET(request) {
         .sort((a, b) => b.dia.localeCompare(a.dia))
         .map((d) => ({ ...d, bancos: BANCOS.map((b, i) => ({ nome: b.curto, valor: arredondar(d.bancos[i]) })).filter((b) => b.valor > 0) })),
       pratos: [...pratos.values()].sort((a, b) => b.quantidade - a.quantidade).slice(0, 15),
-      contas: contas.map((c) => ({ id: c.id, mesa: c.mesa, total: Number(c.total), quando: c.concluido_em, pagamento: pagamentos[c.id] || null })),
+      contas: contas.map((c) => ({ id: c.id, mesa: c.mesa, semServico: !c.incluiu_servico, total: Number(c.total), quando: c.concluido_em, pagamento: pagamentos[c.id] || null })),
     });
   } catch (err) {
     return Response.json({ erro: err.message }, { status: 500 });

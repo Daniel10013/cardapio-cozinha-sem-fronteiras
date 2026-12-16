@@ -2,7 +2,7 @@ import { requireAuth } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { enfileirarAgradecimento, acordarWorker } from '@/lib/whatsapp';
 import { emitir } from '@/lib/eventos';
-import { normalizarMesa } from '@/lib/contas';
+import { normalizarMesa, calcularTaxaServico } from '@/lib/contas';
 import { validarPagamento, salvarPagamento } from '@/lib/pagamentos';
 
 export async function PATCH(request, { params }) {
@@ -20,11 +20,19 @@ export async function PATCH(request, { params }) {
   const db = supabaseAdmin();
   const { data: anterior } = await db.from('csf_fechamentos').select('status').eq('id', id).maybeSingle();
 
-  // Forma de pagamento informada ao concluir (conferida antes de fechar a conta)
+  // Forma de pagamento (e se pagou os 10%) informados ao concluir, conferidos antes de fechar a conta
+  let valores = {};
   if (status === 'concluido' && body.pagamento) {
-    const { data: conta } = await db.from('csf_fechamentos').select('total').eq('id', id).maybeSingle();
+    const { data: conta } = await db.from('csf_fechamentos').select('subtotal, total').eq('id', id).maybeSingle();
     if (!conta) return Response.json({ erro: 'Conta não encontrada.' }, { status: 404 });
-    const conferido = validarPagamento(body.pagamento, conta.total);
+    let total = Number(conta.total);
+    if (typeof body.comServico === 'boolean') {
+      const subtotal = Number(conta.subtotal);
+      const taxa = body.comServico ? calcularTaxaServico(subtotal) : 0;
+      total = Math.round((subtotal + taxa) * 100) / 100;
+      valores = { incluiu_servico: body.comServico, taxa_servico: taxa, total };
+    }
+    const conferido = validarPagamento(body.pagamento, total);
     if (conferido.erro) return Response.json({ erro: conferido.erro }, { status: 400 });
     try {
       await salvarPagamento(Number(id), conferido.pagamento);
@@ -36,7 +44,7 @@ export async function PATCH(request, { params }) {
   const concluidoEm = status === 'concluido' ? new Date().toISOString() : null;
   const { data: fechamento, error } = await db
     .from('csf_fechamentos')
-    .update({ status, concluido_em: concluidoEm })
+    .update({ status, concluido_em: concluidoEm, ...valores })
     .eq('id', id)
     .select('id, mesa, criado_em')
     .maybeSingle();

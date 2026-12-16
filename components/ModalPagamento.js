@@ -1,28 +1,36 @@
 'use client';
 
-// Janela "Como o cliente pagou?" (usada no painel da equipe e no financeiro)
+// Janela "Como o cliente pagou?" (usada no painel da equipe e no financeiro).
+// Com "subtotal" (ao concluir a conta) também pergunta se o cliente pagou os 10%.
 import { useState } from 'react';
 import { FORMAS, lerValor } from '@/lib/formas';
 
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export default function ModalPagamento({ titulo, total, onConfirmar, onFechar }) {
+export default function ModalPagamento({ titulo, total, subtotal, onConfirmar, onFechar }) {
   const [dividir, setDividir] = useState(false);
   const [valores, setValores] = useState({});
   const [salvando, setSalvando] = useState(false);
+  const [comServico, setComServico] = useState(true);
+
+  const perguntaServico = subtotal !== undefined;
+  const cobrado = perguntaServico && !comServico ? subtotal : total;
+  const taxa = Math.round((total - (subtotal ?? total)) * 100) / 100;
 
   const soma = FORMAS.reduce((s, [id]) => s + Math.round(lerValor(valores[id]) * 100), 0);
-  const falta = (Math.round(total * 100) - soma) / 100;
+  const falta = (Math.round(cobrado * 100) - soma) / 100;
 
   async function confirmar(pagamento) {
     setSalvando(true);
     try {
-      await onConfirmar(pagamento);
+      await onConfirmar(pagamento, perguntaServico ? comServico : undefined);
     } catch (err) {
       alert(err.message);
       setSalvando(false);
     }
   }
+
+  const linha = { display: 'flex', justifyContent: 'space-between', gap: 12 };
 
   return (
     <div className="overlay">
@@ -31,13 +39,45 @@ export default function ModalPagamento({ titulo, total, onConfirmar, onFechar })
           <h3>{titulo}</h3>
         </div>
         <div className="modal-corpo">
-          <p style={{ margin: '0 0 14px', fontSize: 16 }}>
-            Total: <b className="money">{moeda(total)}</b>. Como o cliente pagou?
-          </p>
+          {perguntaServico && (
+            <>
+              <p style={{ margin: '0 0 8px', fontWeight: 600 }}>O cliente pagou os 10%?</p>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
+                {[
+                  [true, 'Sim, pagou'],
+                  [false, 'Não pagou'],
+                ].map(([valor, rotulo]) => (
+                  <button
+                    key={rotulo}
+                    className={'btn md' + (comServico === valor ? '' : ' line')}
+                    type="button"
+                    aria-pressed={comServico === valor}
+                    disabled={salvando}
+                    onClick={() => setComServico(valor)}
+                  >
+                    {rotulo}
+                  </button>
+                ))}
+              </div>
+              <div className="money" style={{ ...linha, color: 'var(--ink-2)' }}>
+                <span>Consumo</span>
+                <span>{moeda(subtotal)}</span>
+              </div>
+              <div className="money" style={{ ...linha, color: 'var(--ink-2)' }}>
+                <span>10% de serviço</span>
+                <span>{comServico ? moeda(taxa) : 'não pagou'}</span>
+              </div>
+            </>
+          )}
+          <div className="money" style={{ ...linha, fontSize: 20, fontWeight: 700, margin: '6px 0 16px' }}>
+            <span>Valor cobrado</span>
+            <span>{moeda(cobrado)}</span>
+          </div>
+          <p style={{ margin: '0 0 10px', fontWeight: 600 }}>Como o cliente pagou?</p>
           {!dividir ? (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {FORMAS.map(([id, nome]) => (
-                <button key={id} className="btn" type="button" disabled={salvando} onClick={() => confirmar({ [id]: total })}>
+                <button key={id} className="btn" type="button" disabled={salvando} onClick={() => confirmar({ [id]: cobrado })}>
                   {nome}
                 </button>
               ))}
