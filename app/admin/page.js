@@ -352,8 +352,8 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
 
   // Antes de concluir, pergunta como o cliente pagou (vai para o financeiro)
   const [pagando, setPagando] = useState(null);
-  async function concluirFechamento(id, pagamento, comServico) {
-    await api(`/fechamentos/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'concluido', pagamento, comServico }) });
+  async function concluirFechamento(id, pagamento, detalhes) {
+    await api(`/fechamentos/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'concluido', pagamento, ...detalhes }) });
     setPagando(null);
     carregarFechamentos();
   }
@@ -419,7 +419,7 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
           total={Number(pagando.total)}
           subtotal={Number(pagando.subtotal)}
           onFechar={() => setPagando(null)}
-          onConfirmar={(pagamento, comServico) => concluirFechamento(pagando.id, pagamento, comServico)}
+          onConfirmar={(pagamento, detalhes) => concluirFechamento(pagando.id, pagamento, detalhes)}
         />
       )}
 

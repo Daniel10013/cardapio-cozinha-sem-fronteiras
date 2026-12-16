@@ -27,9 +27,17 @@ export async function PATCH(request, { params }) {
     if (!conta) return Response.json({ erro: 'Conta não encontrada.' }, { status: 404 });
     let total = Number(conta.total);
     if (typeof body.comServico === 'boolean') {
+      const centavos = (v) => Math.round(v * 100) / 100;
       const subtotal = Number(conta.subtotal);
-      const taxa = body.comServico ? calcularTaxaServico(subtotal) : 0;
-      total = Math.round((subtotal + taxa) * 100) / 100;
+      // entrou pedido enquanto a janela estava aberta: não fecha com o valor antigo
+      if (body.consumo !== undefined && centavos(Number(body.consumo)) !== centavos(subtotal)) {
+        return Response.json({ erro: 'Esta conta mudou (entrou ou saiu um item). Feche a janela e clique em Concluído de novo.' }, { status: 409 });
+      }
+      const taxaCheia = body.comServico ? calcularTaxaServico(subtotal) : 0;
+      // o que o cliente pagou de verdade (pode ser diferente da conta: desconto, arredondamento)
+      total = body.valorPago === undefined ? centavos(subtotal + taxaCheia) : centavos(Number(body.valorPago));
+      if (!(total > 0 && total <= 100000)) return Response.json({ erro: 'Digite o valor pago.' }, { status: 400 });
+      const taxa = Math.max(0, Math.min(taxaCheia, centavos(total - subtotal)));
       valores = { incluiu_servico: body.comServico, taxa_servico: taxa, total };
     }
     const conferido = validarPagamento(body.pagamento, total);

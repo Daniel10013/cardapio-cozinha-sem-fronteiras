@@ -35,7 +35,7 @@ export async function GET(request) {
       db.from('csf_pedidos').select('id, total, criado_em').neq('status', 'cancelado').gte('criado_em', inicio).lt('criado_em', fim),
       db
         .from('csf_fechamentos')
-        .select('id, mesa, total, taxa_servico, incluiu_servico, concluido_em')
+        .select('id, mesa, subtotal, total, taxa_servico, incluiu_servico, concluido_em')
         .eq('status', 'concluido')
         .gte('concluido_em', inicio)
         .lt('concluido_em', fim)
@@ -132,7 +132,7 @@ export async function GET(request) {
         .sort((a, b) => b.dia.localeCompare(a.dia))
         .map((d) => ({ ...d, bancos: BANCOS.map((b, i) => ({ nome: b.curto, valor: arredondar(d.bancos[i]) })).filter((b) => b.valor > 0) })),
       pratos: [...pratos.values()].sort((a, b) => b.quantidade - a.quantidade).slice(0, 15),
-      contas: contas.map((c) => ({ id: c.id, mesa: c.mesa, semServico: !c.incluiu_servico, total: Number(c.total), quando: c.concluido_em, pagamento: pagamentos[c.id] || null })),
+      contas: contas.map((c) => ({ id: c.id, mesa: c.mesa, semServico: !c.incluiu_servico, diferenca: arredondar(Number(c.total) - Number(c.subtotal) * (c.incluiu_servico ? 1.1 : 1)), total: Number(c.total), quando: c.concluido_em, pagamento: pagamentos[c.id] || null })),
     });
   } catch (err) {
     return Response.json({ erro: err.message }, { status: 500 });

@@ -12,9 +12,13 @@ export default function ModalPagamento({ titulo, total, subtotal, onConfirmar, o
   const [valores, setValores] = useState({});
   const [salvando, setSalvando] = useState(false);
   const [comServico, setComServico] = useState(true);
+  const [digitado, setDigitado] = useState(null); // null = usa o valor calculado
 
   const perguntaServico = subtotal !== undefined;
-  const cobrado = perguntaServico && !comServico ? subtotal : total;
+  const calculado = perguntaServico && !comServico ? subtotal : total;
+  const emTexto = (v) => Number(v).toFixed(2).replace('.', ',');
+  const cobrado = digitado === null ? calculado : lerValor(digitado);
+  const diferenca = Math.round((cobrado - calculado) * 100) / 100;
   const taxa = Math.round((total - (subtotal ?? total)) * 100) / 100;
 
   const soma = FORMAS.reduce((s, [id]) => s + Math.round(lerValor(valores[id]) * 100), 0);
@@ -23,7 +27,7 @@ export default function ModalPagamento({ titulo, total, subtotal, onConfirmar, o
   async function confirmar(pagamento) {
     setSalvando(true);
     try {
-      await onConfirmar(pagamento, perguntaServico ? comServico : undefined);
+      await onConfirmar(pagamento, perguntaServico ? { comServico, valorPago: cobrado, consumo: subtotal } : undefined);
     } catch (err) {
       alert(err.message);
       setSalvando(false);
@@ -53,7 +57,10 @@ export default function ModalPagamento({ titulo, total, subtotal, onConfirmar, o
                     type="button"
                     aria-pressed={comServico === valor}
                     disabled={salvando}
-                    onClick={() => setComServico(valor)}
+                    onClick={() => {
+                      setComServico(valor);
+                      setDigitado(null);
+                    }}
                   >
                     {rotulo}
                   </button>
@@ -69,15 +76,38 @@ export default function ModalPagamento({ titulo, total, subtotal, onConfirmar, o
               </div>
             </>
           )}
-          <div className="money" style={{ ...linha, fontSize: 20, fontWeight: 700, margin: '6px 0 16px' }}>
-            <span>Valor cobrado</span>
-            <span>{moeda(cobrado)}</span>
-          </div>
+          {perguntaServico ? (
+            <div style={{ margin: '6px 0 16px' }}>
+              <label style={{ ...linha, alignItems: 'center', fontSize: 20, fontWeight: 700 }}>
+                <span>Valor pago</span>
+                <input
+                  className="in money"
+                  style={{ width: 150, textAlign: 'right', fontSize: 20, fontWeight: 700 }}
+                  inputMode="decimal"
+                  value={digitado ?? emTexto(calculado)}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => setDigitado(e.target.value)}
+                />
+              </label>
+              {!cobrado ? (
+                <p style={{ margin: '6px 0 0', color: 'var(--danger)', fontWeight: 600 }}>Digite o valor pago.</p>
+              ) : diferenca !== 0 ? (
+                <p className="money" style={{ margin: '6px 0 0', color: 'var(--danger)', fontWeight: 600 }}>
+                  {moeda(Math.abs(diferenca))} {diferenca < 0 ? 'a menos' : 'a mais'} que a conta ({moeda(calculado)})
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="money" style={{ ...linha, fontSize: 20, fontWeight: 700, margin: '6px 0 16px' }}>
+              <span>Valor cobrado</span>
+              <span>{moeda(cobrado)}</span>
+            </div>
+          )}
           <p style={{ margin: '0 0 10px', fontWeight: 600 }}>Como o cliente pagou?</p>
           {!dividir ? (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               {FORMAS.map(([id, nome]) => (
-                <button key={id} className="btn" type="button" disabled={salvando} onClick={() => confirmar({ [id]: cobrado })}>
+                <button key={id} className="btn" type="button" disabled={salvando || !cobrado} onClick={() => confirmar({ [id]: cobrado })}>
                   {nome}
                 </button>
               ))}
@@ -111,7 +141,7 @@ export default function ModalPagamento({ titulo, total, subtotal, onConfirmar, o
             <button
               className="btn"
               type="button"
-              disabled={salvando || falta !== 0}
+              disabled={salvando || !cobrado || falta !== 0}
               onClick={() => confirmar(Object.fromEntries(FORMAS.map(([id]) => [id, lerValor(valores[id])])))}
             >
               Confirmar

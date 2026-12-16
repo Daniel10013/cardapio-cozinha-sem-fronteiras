@@ -494,6 +494,11 @@ function Painel({ embutido, onSair }) {
             </span>
             <span style={{ flex: '1 1 120px', fontWeight: 600 }}>{c.mesa}</span>
             {c.semServico && <span className="tag warn">não pagou os 10%</span>}
+            {Math.abs(c.diferenca) >= 0.02 && (
+              <span className="tag warn">
+                {moeda(Math.abs(c.diferenca))} {c.diferenca < 0 ? 'a menos' : 'a mais'}
+              </span>
+            )}
             <b className="money">{moeda(c.total)}</b>
             <button className="btn sm line" type="button" onClick={() => setEditando(c)}>
               {c.pagamento ? textoPagamento(c.pagamento) : 'Marcar pagamento'}
