@@ -4,7 +4,7 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { diaBR, mesBR, limitesMesBR, mesValido } from '@/lib/datas';
 import { lerPagamentos } from '@/lib/pagamentos';
 import { FORMAS } from '@/lib/formas';
-import { conferir } from '@/lib/conferencia';
+import { conferirMes } from '@/lib/conferencia-banco';
 import { lerLancamentos, mesesComLancamento } from '@/lib/lancamentos';
 
 export const dynamic = 'force-dynamic';
@@ -44,16 +44,7 @@ export async function GET(request) {
     ]);
     for (const r of [rPedidos, rContas, rDatas]) if (r.error) throw r.error;
 
-    // para a conferência: pedidos e contas com 18h de folga antes e depois do mês
-    const folga = 18 * 3600000;
-    const antes = new Date(new Date(inicio).getTime() - folga).toISOString();
-    const depois = new Date(new Date(fim).getTime() + folga).toISOString();
-    const [rPedidosConf, rContasConf] = await Promise.all([
-      db.from('csf_pedidos').select('mesa, total, criado_em').neq('status', 'cancelado').gte('criado_em', antes).lt('criado_em', fim),
-      db.from('csf_fechamentos').select('id, mesa, subtotal, concluido_em').eq('status', 'concluido').gte('concluido_em', antes).lt('concluido_em', depois),
-    ]);
-    for (const r of [rPedidosConf, rContasConf]) if (r.error) throw r.error;
-    const conferencia = conferir({ pedidos: rPedidosConf.data, contas: rContasConf.data, de: inicio, ate: fim });
+    const conferencia = await conferirMes(mes);
 
     const pedidos = rPedidos.data;
     const contas = rContas.data;

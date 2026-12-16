@@ -214,8 +214,27 @@ function Lancamentos({ lancamentos, onMudou }) {
 }
 
 // Onde os pedidos e o financeiro não batem
-function Conferencia({ vendas, taxa, recebido, conferencia }) {
+function Conferencia({ mes, vendas, taxa, recebido, conferencia, onMudou }) {
   const { semConta, diferentes } = conferencia;
+  const [salvando, setSalvando] = useState(false);
+  const pendentes = semConta.filter((p) => !p.aberta).length + diferentes.length;
+
+  async function corrigir(alvo, pergunta) {
+    if (!confirm(pergunta)) return;
+    setSalvando(true);
+    try {
+      await api('/ajustar', { mes, ...alvo });
+      await onMudou();
+    } catch (err) {
+      alert(err.message);
+    }
+    setSalvando(false);
+  }
+  const botao = (texto, alvo, pergunta) => (
+    <button className="btn sm line" type="button" disabled={salvando} onClick={() => corrigir(alvo, pergunta)}>
+      {texto}
+    </button>
+  );
   const somaSemConta = semConta.reduce((s, p) => s + p.valor, 0);
   const linha = { padding: '10px 0', borderBottom: '1px solid var(--line)' };
 
@@ -227,11 +246,26 @@ function Conferencia({ vendas, taxa, recebido, conferencia }) {
       <p style={{ marginTop: 0 }}>
         Na tela de pedidos os valores são <b>sem os 10%</b>. Aqui o recebido é o que o cliente pagou, <b>com os 10%</b>.
       </p>
-      <p className="money">
+      <p>
         Pedidos do mês {moeda(vendas)} · taxa de 10% cobrada {moeda(taxa)} · recebido nas contas {moeda(recebido)}
       </p>
 
       {semConta.length === 0 && diferentes.length === 0 && <p className="muted">Todos os pedidos do mês batem com as contas.</p>}
+      {pendentes > 1 && (
+        <button
+          className="btn md"
+          type="button"
+          disabled={salvando}
+          onClick={() =>
+            corrigir(
+              { todas: true },
+              `Confirma que os ${pendentes} itens abaixo foram cobrados certo? As contas vão ser corrigidas para o valor dos pedidos (com os 10%). Mesas ainda abertas não mudam.`
+            )
+          }
+        >
+          {salvando ? 'Corrigindo...' : `Cobrei tudo certo: corrigir os ${pendentes}`}
+        </button>
+      )}
 
       {semConta.length > 0 && (
         <>
@@ -239,13 +273,15 @@ function Conferencia({ vendas, taxa, recebido, conferencia }) {
             Pedidos sem conta concluída: {semConta.length} ({moeda(somaSemConta)})
           </h4>
           {semConta.map((p) => (
-            <div key={p.quando + p.mesa} className="linha" style={linha}>
-              <span className="muted money" style={{ width: 92 }}>
+            <div key={p.chave} className="linha" style={linha}>
+              <span className="muted money" style={{ width: 108 }}>
                 {quandoBR(p.quando)}
               </span>
-              <span style={{ flex: '1 1 120px', fontWeight: 600 }}>{p.mesa || 'Sem mesa'}</span>
-              <span className={'tag ' + (p.aberta ? 'neutral' : 'warn')}>{p.aberta ? 'mesa ainda aberta' : 'não foi cobrado no sistema'}</span>
+              <span style={{ flex: '1 1 120px', fontWeight: 600 }}>{p.mesa ? 'Mesa ' + p.mesa : 'Sem mesa'}</span>
+              <span className={'tag ' + (p.aberta ? 'neutral' : 'warn')}>{p.aberta ? 'mesa ainda aberta' : 'sem conta fechada'}</span>
               <b className="money">{moeda(p.valor)}</b>
+              {!p.aberta &&
+                botao('Cobrei certo', { grupo: p.chave }, `Registrar a conta de "${p.mesa || 'Sem mesa'}" como paga? ${moeda(p.valor)} mais 10%.`)}
             </div>
           ))}
         </>
@@ -256,10 +292,10 @@ function Conferencia({ vendas, taxa, recebido, conferencia }) {
           <h4 style={{ margin: '14px 0 0' }}>Contas cobradas com valor diferente dos pedidos: {diferentes.length}</h4>
           {diferentes.map((c) => (
             <div key={c.id} className="linha" style={linha}>
-              <span className="muted money" style={{ width: 92 }}>
+              <span className="muted money" style={{ width: 108 }}>
                 {quandoBR(c.quando)}
               </span>
-              <span style={{ flex: '1 1 120px', fontWeight: 600 }}>{c.mesa}</span>
+              <span style={{ flex: '1 1 120px', fontWeight: 600 }}>Mesa {c.mesa}</span>
               <span className="money">
                 pedidos {moeda(c.pedidos)} · cobrado {moeda(c.cobrado)}
               </span>
@@ -267,6 +303,13 @@ function Conferencia({ vendas, taxa, recebido, conferencia }) {
                 {c.pedidos > c.cobrado ? 'faltou ' : 'sobrou '}
                 {moeda(Math.abs(c.pedidos - c.cobrado))}
               </b>
+              {botao(
+                'Cobrei certo',
+                { conta: c.id },
+                c.pedidos > c.cobrado
+                  ? `A conta de "${c.mesa}" vai passar de ${moeda(c.cobrado)} para ${moeda(c.pedidos)} (mais os 10%). Confirma?`
+                  : `Confirmar que a conta de "${c.mesa}" está certa em ${moeda(c.cobrado)}? Ela sai desta lista.`
+              )}
             </div>
           ))}
           <p className="muted">Valores sem os 10%.</p>
@@ -353,7 +396,14 @@ function Painel({ embutido, onSair }) {
         <Cartao rotulo="Vendas em pedidos" valor={moeda(dados.vendas)} detalhe={dados.totalPedidos + ' pedidos, sem os 10%'} />
       </div>
 
-      <Conferencia vendas={dados.vendas} taxa={dados.taxa} recebido={dados.recebidoContas} conferencia={dados.conferencia} />
+      <Conferencia
+        mes={dados.mes}
+        vendas={dados.vendas}
+        taxa={dados.taxa}
+        recebido={dados.recebidoContas}
+        conferencia={dados.conferencia}
+        onMudou={carregar}
+      />
 
       <section className="panel">
         <div className="panel-h">
