@@ -2,7 +2,7 @@ import { requireAuth } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { enfileirarAgradecimento, acordarWorker } from '@/lib/whatsapp';
 import { emitir } from '@/lib/eventos';
-import { normalizarMesa, calcularTaxaServico } from '@/lib/contas';
+import { normalizarMesa } from '@/lib/contas';
 import { validarPagamento, salvarPagamento } from '@/lib/pagamentos';
 
 export async function PATCH(request, { params }) {
@@ -23,7 +23,7 @@ export async function PATCH(request, { params }) {
   // Forma de pagamento (e se pagou os 10%) informados ao concluir, conferidos antes de fechar a conta
   let valores = {};
   if (status === 'concluido' && body.pagamento) {
-    const { data: conta } = await db.from('csf_fechamentos').select('subtotal, total').eq('id', id).maybeSingle();
+    const { data: conta } = await db.from('csf_fechamentos').select('subtotal, taxa_servico, total').eq('id', id).maybeSingle();
     if (!conta) return Response.json({ erro: 'Conta não encontrada.' }, { status: 404 });
     let total = Number(conta.total);
     if (typeof body.comServico === 'boolean') {
@@ -33,7 +33,8 @@ export async function PATCH(request, { params }) {
       if (body.consumo !== undefined && centavos(Number(body.consumo)) !== centavos(subtotal)) {
         return Response.json({ erro: 'Esta conta mudou (entrou ou saiu um item). Feche a janela e clique em Concluído de novo.' }, { status: 409 });
       }
-      const taxaCheia = body.comServico ? calcularTaxaServico(subtotal) : 0;
+      // a conta aberta já guarda os 10% certos (sem a embalagem)
+      const taxaCheia = body.comServico ? Number(conta.taxa_servico) : 0;
       // o que o cliente pagou de verdade (pode ser diferente da conta: desconto, arredondamento)
       total = body.valorPago === undefined ? centavos(subtotal + taxaCheia) : centavos(Number(body.valorPago));
       if (!(total > 0 && total <= 100000)) return Response.json({ erro: 'Digite o valor pago.' }, { status: 400 });

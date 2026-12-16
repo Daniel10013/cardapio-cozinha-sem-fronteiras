@@ -5,6 +5,7 @@ import { diaBR, mesBR, limitesMesBR, mesValido } from '@/lib/datas';
 import { lerPagamentos } from '@/lib/pagamentos';
 import { FORMAS } from '@/lib/formas';
 import { conferirMes } from '@/lib/conferencia-banco';
+import { calcularTaxaServico } from '@/lib/contas';
 import { lerLancamentos, mesesComLancamento } from '@/lib/lancamentos';
 
 export const dynamic = 'force-dynamic';
@@ -132,7 +133,7 @@ export async function GET(request) {
         .sort((a, b) => b.dia.localeCompare(a.dia))
         .map((d) => ({ ...d, bancos: BANCOS.map((b, i) => ({ nome: b.curto, valor: arredondar(d.bancos[i]) })).filter((b) => b.valor > 0) })),
       pratos: [...pratos.values()].sort((a, b) => b.quantidade - a.quantidade).slice(0, 15),
-      contas: contas.map((c) => ({ id: c.id, mesa: c.mesa, semServico: !c.incluiu_servico, diferenca: arredondar(Number(c.total) - Number(c.subtotal) * (c.incluiu_servico ? 1.1 : 1)), total: Number(c.total), quando: c.concluido_em, pagamento: pagamentos[c.id] || null })),
+      contas: contas.map((c) => ({ id: c.id, mesa: c.mesa, semServico: !c.incluiu_servico, diferenca: arredondar(Number(c.total) - Number(c.subtotal) - (c.incluiu_servico ? calcularTaxaServico(Number(c.subtotal), conferencia.semTaxaPorConta[c.id]) : 0)), total: Number(c.total), quando: c.concluido_em, pagamento: pagamentos[c.id] || null })),
     });
   } catch (err) {
     return Response.json({ erro: err.message }, { status: 500 });

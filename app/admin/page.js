@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { reduzirImagem } from '@/lib/imagem';
 import ModalPagamento from '@/components/ModalPagamento';
+import ModalEmbalagem from '@/components/ModalEmbalagem';
 import Financeiro from '@/components/Financeiro';
 
 function formatarMoeda(v) {
@@ -401,6 +402,7 @@ function Painel({ config, onLogout, onConfigAtualizado }) {
             onConcluirFechamento={setPagando}
             onFecharConta={fecharContaManual}
             onImprimirCozinha={imprimirCozinha}
+            onContasMudaram={carregarFechamentos}
             gatilhoAtualizacao={gatilhoAtualizacao}
           />
         )}
@@ -745,8 +747,10 @@ function AbaPedidos({
   onConcluirFechamento,
   onFecharConta,
   onImprimirCozinha,
+  onContasMudaram,
   gatilhoAtualizacao,
 }) {
+  const [embalandoMesa, setEmbalandoMesa] = useState(null);
   const [meses, setMeses] = useState([]);
   const [mes, setMes] = useState('');
   const [pedidos, setPedidos] = useState([]);
@@ -887,6 +891,12 @@ function AbaPedidos({
                   </span>
                   <small style={{ display: 'block', color: '#EBCFC6', fontSize: 12 }}>já com 10% de serviço</small>
                 </span>
+                {Date.now() - new Date(f.criado_em).getTime() < 18 * 3600000 && (
+                  <button className="btn sm on-wine" onClick={() => setEmbalandoMesa(f.mesa)} type="button">
+                    <I n="plus" s={18} />
+                    Embalagem
+                  </button>
+                )}
                 <button className="btn sm on-wine" onClick={() => onImprimirConta(f.id)} type="button">
                   <I n="printer" s={18} />
                   Imprimir conta
@@ -1094,6 +1104,10 @@ function AbaPedidos({
                               <I n="plus" s={17} />
                               Adicionar à comanda ({g.mesa})
                             </button>
+                            <button className="btn sm line" type="button" onClick={() => setEmbalandoMesa(g.mesa)}>
+                              <I n="plus" s={17} />
+                              Embalagem
+                            </button>
                             <button className="btn sm soft so-m" type="button" onClick={() => onFecharConta(g.mesa)}>
                               <I n="wallet" s={17} />
                               Fechar conta
@@ -1109,6 +1123,18 @@ function AbaPedidos({
           </div>
         </div>
       </div>
+
+      {embalandoMesa && (
+        <ModalEmbalagem
+          mesa={embalandoMesa}
+          onFechar={() => setEmbalandoMesa(null)}
+          onAdicionado={() => {
+            setEmbalandoMesa(null);
+            carregarPedidos(mes);
+            onContasMudaram();
+          }}
+        />
+      )}
 
       {adicionandoMesa && (
         <ModalAdicionarItens

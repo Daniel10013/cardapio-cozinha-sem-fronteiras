@@ -2,6 +2,7 @@ import { requireAuth } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { calcularTaxaServico, pedidosDaComanda, atualizarFechamentoPendente, JANELA_HORAS } from '@/lib/contas';
 import { porcoesDosPratos } from '@/lib/opcoes';
+import { EMBALAGEM } from '@/lib/formas';
 
 export async function GET(request, { params }) {
   const naoAutenticado = await requireAuth();
@@ -56,7 +57,10 @@ export async function GET(request, { params }) {
     acumulado.subtotal += Number(item.subtotal);
   }
 
-  const taxaServico = calcularTaxaServico(Number(fechamento.subtotal));
+  const semTaxa = itens
+    .filter((i) => !i.prato_id && i.nome_prato === EMBALAGEM.nome)
+    .reduce((soma, i) => soma + Number(i.subtotal), 0);
+  const taxaServico = calcularTaxaServico(Number(fechamento.subtotal), semTaxa);
   return Response.json({
     mesa: fechamento.mesa,
     criadoEm: fechamento.criado_em,

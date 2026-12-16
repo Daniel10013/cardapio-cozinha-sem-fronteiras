@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { pedidosDaComanda, calcularTaxaServico, normalizarMesa } from '@/lib/contas';
+import { EMBALAGEM } from '@/lib/formas';
 
 // Detalhe de uma comanda aberta: pedidos, itens, status e totais.
 export async function GET(request) {
@@ -15,7 +16,7 @@ export async function GET(request) {
   if (ids.length) {
     const { data, error } = await db
       .from('csf_itens_pedido')
-      .select('pedido_id, nome_prato, opcoes, observacao, quantidade, preco_unitario, subtotal')
+      .select('pedido_id, prato_id, nome_prato, opcoes, observacao, quantidade, preco_unitario, subtotal')
       .in('pedido_id', ids)
       .order('id');
     if (error) return Response.json({ erro: error.message }, { status: 500 });
@@ -49,11 +50,15 @@ export async function GET(request) {
   }));
 
   const subtotal = lista.filter((p) => p.status !== 'cancelado').reduce((soma, p) => soma + p.total, 0);
+  const ativos = new Set(lista.filter((p) => p.status !== 'cancelado').map((p) => p.id));
+  const semTaxa = itens
+    .filter((i) => !i.prato_id && i.nome_prato === EMBALAGEM.nome && ativos.has(i.pedido_id))
+    .reduce((soma, i) => soma + Number(i.subtotal), 0);
   return Response.json({
     id,
     pedidos: lista,
     subtotal,
-    taxaServico: calcularTaxaServico(subtotal),
+    taxaServico: calcularTaxaServico(subtotal, semTaxa),
     fechamentoPendente: (pendentes || []).length > 0,
   });
 }
